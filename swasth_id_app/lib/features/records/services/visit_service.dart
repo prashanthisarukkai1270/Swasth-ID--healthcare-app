@@ -142,4 +142,38 @@ class VisitService {
       return 'OCR Error: $e';
     }
   }
+
+  // 5. Update Visit
+  static Future<Map<String, dynamic>> updateVisit({
+    required String visitId,
+    String? chiefComplaint,
+    double? temperature,
+    String? bp,
+    int? spo2,
+    String? doctorName,
+    String? specialization,
+  }) async {
+    final Map<String, String> queryParams = {
+      'visit_id': visitId,
+      if (chiefComplaint != null) 'chief_complaint': chiefComplaint,
+      if (temperature != null) 'temperature_c': temperature.toString(),
+      if (bp != null) 'bp': bp,
+      if (spo2 != null) 'spo2': spo2.toString(),
+      if (doctorName != null) 'doctor_name': doctorName,
+      if (specialization != null) 'specialization': specialization,
+    };
+
+    final uri = Uri.parse('$baseUrl/visits/update').replace(queryParameters: queryParams);
+
+    try {
+      final response = await http.post(uri);
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      } else {
+        return {'success': false, 'message': response.body};
+      }
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:typed_data';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swasth_id_app/services/swasth_ai_service.dart';
 
 class SwasthAiScreen extends StatefulWidget {
@@ -19,17 +20,44 @@ class _SwasthAiScreenState extends State<SwasthAiScreen> {
   Uint8List? _imageBytes;
   
   String? _currentSessionId;
-  // TODO: Retrieve actual healthId from auth provider. Using dummy for now as per minimal setup.
-  final String _dummyHealthId = "HID-123456"; 
+  String? _healthId; 
 
   @override
   void initState() {
     super.initState();
-    _loadSessions();
+    _loadHealthIdAndSessions();
+  }
+
+  Future<void> _loadHealthIdAndSessions() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final loadedId = prefs.getString('health_id');
+      print('SWASTH AI DEBUG: Loaded health_id = $loadedId');
+      
+      setState(() {
+        _healthId = loadedId;
+      });
+
+      if (loadedId == null || loadedId.isEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Patient profile not found'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        });
+      } else {
+        await _loadSessions();
+      }
+    } catch (e) {
+      print('Error loading health_id in SwasthAiScreen: $e');
+    }
   }
 
   Future<void> _loadSessions() async {
-    final sessions = await SwasthAiService.getSessions(_dummyHealthId);
+    if (_healthId == null || _healthId!.isEmpty) return;
+    final sessions = await SwasthAiService.getSessions(_healthId!);
     setState(() {
       _sessions = sessions;
     });
@@ -101,7 +129,7 @@ class _SwasthAiScreenState extends State<SwasthAiScreen> {
       text, 
       image: imageToSend, 
       sessionId: _currentSessionId,
-      healthId: _dummyHealthId
+      healthId: _healthId
     );
     
     setState(() {
@@ -125,7 +153,7 @@ class _SwasthAiScreenState extends State<SwasthAiScreen> {
             UserAccountsDrawerHeader(
               decoration: const BoxDecoration(color: Color(0xFF6C63FF)),
               accountName: const Text("Swasth ID User"),
-              accountEmail: const Text("Health ID: HID-123456"),
+              accountEmail: Text("Health ID: ${_healthId ?? ''}"),
               currentAccountPicture: const CircleAvatar(
                 backgroundColor: Colors.white,
                 child: Icon(Icons.person, color: Color(0xFF6C63FF)),
@@ -445,7 +473,7 @@ class _SwasthAiScreenState extends State<SwasthAiScreen> {
                             hintStyle: TextStyle(color: Colors.grey),
                             border: InputBorder.none,
                           ),
-                          onSubmitted: (_) => _sendMessage(),
+                          onSubmitted: (_) => (_healthId == null || _healthId!.isEmpty) ? null : _sendMessage(),
                         ),
                       ),
                     ],
@@ -457,7 +485,7 @@ class _SwasthAiScreenState extends State<SwasthAiScreen> {
                 radius: 24,
                 backgroundColor: const Color(0xFF6C63FF),
                 child: IconButton(
-                  onPressed: _isLoading ? null : _sendMessage,
+                  onPressed: (_isLoading || _healthId == null || _healthId!.isEmpty) ? null : _sendMessage,
                   icon: const Icon(Icons.send, color: Colors.white, size: 20),
                 ),
               ),

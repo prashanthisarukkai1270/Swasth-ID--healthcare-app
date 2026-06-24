@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:swasth_id_app/features/doctor/patient_details_screen.dart';
+import 'package:swasth_id_app/features/doctor/patient_summary_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:swasth_id_app/features/auth/login_screen.dart';
 
@@ -24,7 +24,7 @@ class _DoctorHomeScreenState extends State<DoctorHomeScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => PatientDetailsScreen(healthId: healthId),
+        builder: (context) => PatientSummaryScreen(healthId: healthId),
       ),
     );
   }

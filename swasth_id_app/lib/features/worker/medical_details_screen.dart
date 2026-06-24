@@ -4,7 +4,8 @@ import 'package:swasth_id_app/features/worker/id_upload_screen.dart';
 
 class MedicalDetailsScreen extends StatefulWidget {
   final String mobile;
-  const MedicalDetailsScreen({super.key, required this.mobile});
+  final String? aadhaarNumber;
+  const MedicalDetailsScreen({super.key, required this.mobile, this.aadhaarNumber});
 
   @override
   State<MedicalDetailsScreen> createState() => _MedicalDetailsScreenState();
@@ -46,7 +47,10 @@ class _MedicalDetailsScreenState extends State<MedicalDetailsScreen> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => IdUploadScreen(mobile: widget.mobile),
+          builder: (context) => IdUploadScreen(
+            mobile: widget.mobile,
+            aadhaarNumber: widget.aadhaarNumber,
+          ),
         ),
       );
     } else {

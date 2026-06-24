@@ -93,7 +93,7 @@ class _VisitDetailsScreenState extends State<VisitDetailsScreen> {
               leading: const Icon(Icons.picture_as_pdf),
               title: const Text('PDF Document'),
               onTap: () async {
-                final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf']);
+                final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf']);
                 Navigator.pop(context, res?.files.single.path);
               },
             ),

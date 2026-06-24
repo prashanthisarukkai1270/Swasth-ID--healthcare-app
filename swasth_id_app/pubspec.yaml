@@ -51,6 +51,7 @@ dependencies:
   translator: ^1.0.0
   google_maps_flutter: ^2.14.0
   fl_chart: ^0.70.2
+  file_picker: any
   
 dev_dependencies:
   flutter_test:

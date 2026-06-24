@@ -42,7 +42,7 @@ from app.rag import swasth_ai_answer
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 if not GEMINI_API_KEY:
-    print("⚠️ Gemini API key not found. Disabling AI features.") 
+    print("[WARNING] Gemini API key not found. Disabling AI features.") 
 
 import google.generativeai as genai
 if GEMINI_API_KEY:
@@ -50,16 +50,67 @@ if GEMINI_API_KEY:
         genai.configure(api_key=GEMINI_API_KEY)
         model = genai.GenerativeModel("gemini-flash-latest")
     except Exception as e:
-        print(f"⚠️ Failed to configure Gemini: {e}")
+        print(f"[WARNING] Failed to configure Gemini: {e}")
         GEMINI_API_KEY = None
 
 # -----------------------
-# OCR CONFIG
+# OCR CONFIG & STARTUP VERIFICATION
 # -----------------------
+import shutil
+
+tesseract_path = None
+
 if os.name == 'nt': # Windows
-    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    # 1. Use environment PATH if available
+    path_in_env = shutil.which("tesseract")
+    if path_in_env:
+        tesseract_path = path_in_env
+    else:
+        # 2. Fallback to C:\Program Files\Tesseract-OCR\tesseract.exe
+        p1 = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+        if os.path.exists(p1):
+            tesseract_path = p1
+        else:
+            # 3. Fallback to C:\Program Files (x86)\Tesseract-OCR\tesseract.exe
+            p2 = r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"
+            if os.path.exists(p2):
+                tesseract_path = p2
 else: # Linux/Railway
-    pytesseract.pytesseract.tesseract_cmd = "tesseract"
+    tesseract_path = shutil.which("tesseract") or "tesseract"
+
+ocr_operational = False
+tesseract_version = "Unknown"
+
+if tesseract_path:
+    # On Windows, verify it's a file before assignment
+    if os.name != 'nt' or os.path.isfile(tesseract_path):
+        pytesseract.pytesseract.tesseract_cmd = tesseract_path
+        print(f"[OCR] Using Tesseract:\n{tesseract_path}")
+        
+        # Test if it runs and get version
+        try:
+            tesseract_version = pytesseract.get_tesseract_version()
+            # Clean version string (e.g. 5.5.0...)
+            if isinstance(tesseract_version, bytes):
+                tesseract_version = tesseract_version.decode('utf-8')
+            tesseract_version = str(tesseract_version).strip()
+            ocr_operational = True
+        except Exception as e:
+            print(f"[OCR ERROR] Tesseract not found (failed to fetch version: {e})")
+    else:
+        print(f"[OCR ERROR] Tesseract not found (configured path is not a valid file: {tesseract_path})")
+else:
+    print("[OCR ERROR] Tesseract not found")
+
+# Print Health Check Report
+print("==================================================")
+print("             OCR SYSTEM HEALTH CHECK             ")
+print("==================================================")
+print(f"Tesseract Detected  : {'Yes' if tesseract_path else 'No'}")
+print(f"Tesseract Path      : {tesseract_path or 'N/A'}")
+print(f"Tesseract Version   : {tesseract_version}")
+print(f"OCR Endpoint Status : {'Operational' if ocr_operational else 'Non-operational (Tesseract error)'}")
+print("==================================================")
 
 # -----------------------
 # APP INIT
@@ -643,6 +694,133 @@ def review_ocr(file_path: str):
         "aadhaar_suggestions": suggestions,
         "instruction": "Confirm or edit Aadhaar number before final verification"
     }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OCR Aadhaar Scan — accepts raw image upload, returns structured fields
+# Flutter calls this directly with multipart/form-data image bytes
+# ─────────────────────────────────────────────────────────────────────────────
+@app.post("/ocr-aadhaar-scan")
+async def ocr_aadhaar_scan(file: UploadFile = File(...)):
+    import os
+    import io
+    import cv2
+    import numpy as np
+    import pytesseract
+
+    try:
+        # Read uploaded bytes into memory (no disk write needed)
+        image_bytes = await file.read()
+        nparr = np.frombuffer(image_bytes, np.uint8)
+        image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+        if image is None:
+            return {"success": False, "error": "Unable to decode image. Please upload a valid JPEG or PNG."}
+
+        # Pre-process: grayscale + mild denoising for better OCR accuracy
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        gray = cv2.GaussianBlur(gray, (3, 3), 0)
+        _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+
+        # Run Tesseract
+        ocr_text = pytesseract.image_to_string(binary, lang="eng")
+        cleaned = re.sub(r"\s+", " ", ocr_text.replace("\n", " ")).strip()
+
+        # ── Aadhaar Number Extraction ───────────────────────────────────────
+        aadhaar_number = None
+        aadhaar_confidence = "none"
+        candidates = re.findall(r"\b\d{4}\s?\d{4}\s?\d{4}\b", cleaned)
+        for candidate in candidates:
+            num = candidate.replace(" ", "")
+            if len(num) == 12 and verhoeff_validate(num):
+                aadhaar_number = num
+                aadhaar_confidence = "high"
+                break
+        if aadhaar_number is None and candidates:
+            # Return best candidate even if checksum fails (OCR noise)
+            aadhaar_number = candidates[0].replace(" ", "")
+            aadhaar_confidence = "low"
+
+        # ── Name Extraction ─────────────────────────────────────────────────
+        # Aadhaar cards print the name on the line after "Government of India"
+        # or it appears as the first capitalised line near the top
+        name = None
+        name_patterns = [
+            r"(?:Government of India\s*\n?\s*)([A-Z][a-zA-Z ]{3,40})",
+            r"(?:Name[:\s]+)([A-Z][a-zA-Z ]{3,40})",
+        ]
+        for pattern in name_patterns:
+            m = re.search(pattern, ocr_text, re.IGNORECASE)
+            if m:
+                name = m.group(1).strip()
+                break
+        # Fallback: first long title-cased token run
+        if not name:
+            token_run = re.findall(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b", ocr_text)
+            if token_run:
+                name = token_run[0]
+
+        # ── Date of Birth Extraction ────────────────────────────────────────
+        dob = None
+        dob_patterns = [
+            r"(?:DOB|Date of Birth|Birth)[:\s/]*(\d{2}[\/\-]\d{2}[\/\-]\d{4})",
+            r"(\d{2}[\/\-]\d{2}[\/\-]\d{4})",
+            r"Year of Birth[:\s]*(\d{4})",
+        ]
+        for pattern in dob_patterns:
+            m = re.search(pattern, ocr_text, re.IGNORECASE)
+            if m:
+                dob = m.group(1)
+                break
+
+        # ── Gender Extraction ───────────────────────────────────────────────
+        gender = None
+        gender_match = re.search(r"\b(female|male)\b", ocr_text, re.IGNORECASE)
+        if gender_match:
+            g = gender_match.group(1).lower()
+            gender = "Female" if g == "female" else "Male"
+        else:
+            gender_match = re.search(r"\b(F|M)\b", ocr_text)
+            if gender_match:
+                g = gender_match.group(1)
+                gender = "Female" if g == "F" else "Male"
+
+        # ── Confidence Summary ──────────────────────────────────────────────
+        fields_found = sum([
+            aadhaar_number is not None,
+            name is not None,
+            dob is not None,
+            gender is not None,
+        ])
+        overall_confidence = (
+            "high" if fields_found >= 3
+            else "medium" if fields_found == 2
+            else "low" if fields_found == 1
+            else "none"
+        )
+
+        return {
+            "success": True,
+            "aadhaar_number": aadhaar_number,
+            "aadhaar_confidence": aadhaar_confidence,
+            "name": name,
+            "dob": dob,
+            "gender": gender,
+            "overall_confidence": overall_confidence,
+            "fields_found": fields_found,
+            "raw_text": ocr_text[:500],   # truncated for debug
+        }
+
+    except Exception as e:
+        import traceback
+        print("--- OCR ERROR DETAIL ---")
+        traceback.print_exc()
+        print("------------------------")
+        return {
+            "success": False,
+            "message": "OCR engine unavailable",
+            "error": "OCR engine unavailable"
+        }
+
 
 @app.post("/confirm-id-verification")
 def confirm_id_verification(

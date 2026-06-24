@@ -18,9 +18,9 @@ if GEMINI_API_KEY:
         genai.configure(api_key=GEMINI_API_KEY)
         model = genai.GenerativeModel("gemini-flash-latest")
     except Exception as e:
-        print(f"⚠️ Gemini Config Error: {e}")
+        print(f"[WARNING] Gemini Config Error: {e}")
 else:
-    print("⚠️ Warning: GEMINI_API_KEY not found in rag.py. AI features disabled.")
+    print("[WARNING] Warning: GEMINI_API_KEY not found in rag.py. AI features disabled.")
 
 # ----------------------------------
 # Swasth AI Core Function

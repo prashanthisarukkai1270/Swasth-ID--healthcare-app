@@ -118,4 +118,21 @@ class DoctorApiService {
       }
     };
   }
+
+  // -------------------------------------------------------
+  // Live API for AI patient summary
+  // -------------------------------------------------------
+  static Future<Map<String, dynamic>> getPatientSummary(String healthId) async {
+    final uri = Uri.parse('$_base/patient-summary/$healthId');
+    try {
+      final response = await http.get(uri);
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      } else {
+        return {'success': false, 'message': 'API returned ${response.statusCode}'};
+      }
+    } catch (e) {
+      return {'success': false, 'message': 'Network error: $e'};
+    }
+  }
 }

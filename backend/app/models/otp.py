@@ -22,7 +22,7 @@ def send_otp(mobile: str):
 
     # MOCK MODE if credentials missing
     if not MESSAGECENTRAL_AUTH_TOKEN or not MESSAGECENTRAL_CUSTOMER_ID:
-        print("⚠️ Credentials missing. Using MOCK OTP Mode.")
+        print("[WARNING] Credentials missing. Using MOCK OTP Mode.")
         return {
             "success": True,
             "verification_id": "mock_id_12345",
@@ -49,7 +49,7 @@ def send_otp(mobile: str):
         print("SEND OTP STATUS:", response.status_code)
         
         if response.status_code != 200:
-             print("⚠️ API Error. Falling back to MOCK OTP.")
+             print("[WARNING] API Error. Falling back to MOCK OTP.")
              return {
                 "success": True,
                 "verification_id": "mock_id_12345",
@@ -72,7 +72,7 @@ def send_otp(mobile: str):
         }
 
     except Exception as e:
-        print(f"❌ OTP Service Error: {e}. Using MOCK OTP.")
+        print(f"[ERROR] OTP Service Error: {e}. Using MOCK OTP.")
         return {
             "success": True,
             "verification_id": "mock_id_12345",
@@ -138,7 +138,7 @@ def verify_otp(mobile: str, otp: str, verification_id: str):
         }
         
     except Exception as e:
-         print(f"❌ Verify Service Error: {e}")
+         print(f"[ERROR] Verify Service Error: {e}")
          if otp == "1234":
               return {"success": True, "message": "Offline verification success"}
          return {

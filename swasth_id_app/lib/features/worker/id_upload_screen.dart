@@ -7,7 +7,8 @@ import 'package:swasth_id_app/features/worker/qr_screen.dart';
 
 class IdUploadScreen extends StatefulWidget {
   final String mobile;
-  const IdUploadScreen({super.key, required this.mobile});
+  final String? aadhaarNumber;
+  const IdUploadScreen({super.key, required this.mobile, this.aadhaarNumber});
 
   @override
   State<IdUploadScreen> createState() => _IdUploadScreenState();
@@ -25,6 +26,21 @@ class _IdUploadScreenState extends State<IdUploadScreen> {
   bool _isUploading = false;
   bool _isVerifying = false;
   bool _isUploadComplete = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.aadhaarNumber != null) {
+      _idNumberController.text = widget.aadhaarNumber!;
+      _isUploadComplete = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _idNumberController.dispose();
+    super.dispose();
+  }
 
   Future<void> _pickImage() async {
     final picked = await _picker.pickImage(source: ImageSource.gallery);

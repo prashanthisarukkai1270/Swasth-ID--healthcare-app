@@ -14,8 +14,8 @@ if os.path.exists(key_path):
         db = firestore.client()
         print("Successfully initialized Firebase Admin")
     except Exception as e:
-        print(f"⚠️ Failed to initialize Firebase: {e}")
+        print(f"[WARNING] Failed to initialize Firebase: {e}")
         db = None
 else:
-    print(f"⚠️ Firebase service account key not found at {key_path}. Firestore features will be disabled.")
+    print(f"[WARNING] Firebase service account key not found at {key_path}. Firestore features will be disabled.")
     db = None

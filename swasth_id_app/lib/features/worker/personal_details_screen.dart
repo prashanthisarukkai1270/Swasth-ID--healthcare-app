@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:swasth_id_app/services/api_service.dart';
 import 'package:swasth_id_app/features/worker/medical_details_screen.dart';
+import 'package:swasth_id_app/widgets/aadhaar_scan_sheet.dart';
+import 'package:swasth_id_app/services/ocr_aadhaar_service.dart';
 
 class PersonalDetailsScreen extends StatefulWidget {
   final String mobile;
@@ -23,6 +25,46 @@ class _PersonalDetailsScreenState extends State<PersonalDetailsScreen> {
   
   String _gender = 'Male';
   bool _isLoading = false;
+  AadhaarOcrResult? _ocrResult; // Set after a successful scan
+
+  Future<void> _scanAadhaar() async {
+    final result = await AadhaarScanSheet.show(context);
+    if (result == null || !result.success) return;
+
+    setState(() {
+      _ocrResult = result;
+      // Auto-fill only non-empty extracted values
+      if (result.name?.isNotEmpty == true) {
+        _nameController.text = result.name!;
+      }
+      // Try to derive age from DOB string (DD/MM/YYYY or YYYY)
+      if (result.dob?.isNotEmpty == true) {
+        final dob = result.dob!;
+        int? year;
+        if (dob.length == 4) {
+          year = int.tryParse(dob);
+        } else {
+          final parts = dob.split(RegExp(r'[/\-]'));
+          if (parts.length == 3) year = int.tryParse(parts.last.length == 4 ? parts.last : parts.first);
+        }
+        if (year != null) {
+          final age = DateTime.now().year - year;
+          if (age > 0 && age < 120) _ageController.text = age.toString();
+        }
+      }
+      // Auto-fill Gender
+      if (result.gender?.isNotEmpty == true) {
+        final g = result.gender!.trim().toLowerCase();
+        if (g == 'male') {
+          _gender = 'Male';
+        } else if (g == 'female') {
+          _gender = 'Female';
+        } else if (g == 'other') {
+          _gender = 'Other';
+        }
+      }
+    });
+  }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
@@ -47,7 +89,10 @@ class _PersonalDetailsScreenState extends State<PersonalDetailsScreen> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => MedicalDetailsScreen(mobile: widget.mobile),
+          builder: (context) => MedicalDetailsScreen(
+            mobile: widget.mobile,
+            aadhaarNumber: _ocrResult?.aadhaarNumber,
+          ),
         ),
       );
     } else {
@@ -67,7 +112,11 @@ class _PersonalDetailsScreenState extends State<PersonalDetailsScreen> {
         child: Form(
           key: _formKey,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // ── Scan Aadhaar Banner ──────────────────────────────────────
+              _buildScanAadhaarBanner(),
+              const SizedBox(height: 20),
               TextFormField(
                 controller: _nameController,
                 decoration: const InputDecoration(labelText: 'Full Name'),
@@ -141,6 +190,91 @@ class _PersonalDetailsScreenState extends State<PersonalDetailsScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  // ── Scan Aadhaar banner ──────────────────────────────────────────────────
+  Widget _buildScanAadhaarBanner() {
+    final scanned = _ocrResult != null;
+    return GestureDetector(
+      onTap: _isLoading ? null : _scanAadhaar,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: scanned
+                ? [const Color(0xFF16A34A), const Color(0xFF15803D)]
+                : [const Color(0xFF7C3AED), const Color(0xFF6D28D9)],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+          ),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: (scanned
+                      ? const Color(0xFF16A34A)
+                      : const Color(0xFF7C3AED))
+                  .withOpacity(0.3),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                scanned
+                    ? Icons.check_circle_rounded
+                    : Icons.document_scanner_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    scanned
+                        ? 'Aadhaar Scanned Successfully'
+                        : 'Scan Aadhaar Card',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    scanned
+                        ? 'Details auto-filled · Tap to re-scan'
+                        : 'Auto-fill name & age from Aadhaar',
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.85),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: Colors.white.withOpacity(0.8),
+              size: 16,
+            ),
+          ],
         ),
       ),
     );
